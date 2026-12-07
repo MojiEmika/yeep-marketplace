@@ -1,9 +1,10 @@
 // X02 รายงานประกาศหรือผู้ใช้
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { Button, Field, Notice } from '../components/ui';
 import { useApp } from '../context/AppContext';
-import { reportReasons } from '../data/mock';
+import { reportReasons } from '../data/constants';
 import { colors, font, radius, spacing } from '../theme';
 
 export default function ReportScreen({ navigation, route }) {
@@ -11,15 +12,22 @@ export default function ReportScreen({ navigation, route }) {
   const { getListing, getUser, submitReport } = useApp();
   const [reason, setReason] = useState(null);
   const [detail, setDetail] = useState('');
+  const [sending, setSending] = useState(false);
 
   const targetName = targetType === 'listing' ? getListing(targetId)?.title : getUser(targetId)?.name;
   const reasons = reportReasons[targetType] || [];
   const needDetail = reason === 'อื่นๆ';
   const valid = reason && (!needDetail || detail.trim().length >= 10);
 
-  const submit = () => {
-    const ref = submitReport({ targetType, targetId, reason, detail: detail.trim() });
-    Alert.alert('ส่งรายงานแล้ว', `เลขอ้างอิง ${ref}\nทีมงานจะตรวจสอบ ผู้ถูกรายงานจะไม่เห็นว่าใครเป็นผู้รายงาน`, [
+  const submit = async () => {
+    setSending(true);
+    const r = await submitReport({ targetType, targetId, reason, detail: detail.trim() });
+    setSending(false);
+    if (!r.ok) {
+      Alert.alert('ส่งรายงานไม่สำเร็จ', r.message);
+      return;
+    }
+    Alert.alert('ส่งรายงานแล้ว', `เลขอ้างอิง ${r.reference}\nทีมงานจะตรวจสอบ ผู้ถูกรายงานจะไม่เห็นว่าใครเป็นผู้รายงาน`, [
       { text: 'ตกลง', onPress: () => navigation.goBack() },
     ]);
   };
@@ -49,7 +57,7 @@ export default function ReportScreen({ navigation, route }) {
         style={{ marginTop: spacing.lg }}
       />
       <Notice icon="warning-outline" tone="warning" text="ถ้าอยู่ในสถานการณ์อันตราย ให้ติดต่อเจ้าหน้าที่รักษาความปลอดภัยของมหาวิทยาลัยทันที" style={{ marginBottom: spacing.lg }} />
-      <Button title="ส่งรายงาน" disabled={!valid} onPress={submit} />
+      <Button title="ส่งรายงาน" disabled={!valid} loading={sending} onPress={submit} />
     </ScrollView>
   );
 }

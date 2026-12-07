@@ -13,6 +13,8 @@ export default function ReviewScreen({ navigation, route }) {
   const { me, getMeetup, getListing, getUser, hasReviewed, submitReview } = useApp();
   const [rating, setRating] = useState(0);
   const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
 
   const meetup = getMeetup(meetupId);
   if (!meetup || !me) return <EmptyState icon="help-circle-outline" title="ไม่พบนัดรับนี้" />;
@@ -24,10 +26,16 @@ export default function ReviewScreen({ navigation, route }) {
   }
 
   const isBuyer = meetup.buyerId === me.id;
-  const other = getUser(isBuyer ? meetup.sellerId : meetup.buyerId);
+  const other = getUser(isBuyer ? meetup.sellerId : meetup.buyerId) || { name: 'อีกฝ่าย' };
 
-  const submit = () => {
-    submitReview({ meetupId, rating, text: text.trim() });
+  const submit = async () => {
+    setSaving(true);
+    const r = await submitReview({ meetupId, rating, text: text.trim() });
+    setSaving(false);
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
     navigation.goBack();
   };
 
@@ -54,7 +62,8 @@ export default function ReviewScreen({ navigation, route }) {
         value={text}
         onChangeText={setText}
       />
-      <Button title="ส่งรีวิว" disabled={!rating} onPress={submit} />
+      {error ? <Text style={{ color: colors.danger, marginBottom: spacing.md }}>{error}</Text> : null}
+      <Button title="ส่งรีวิว" disabled={!rating} loading={saving} onPress={submit} />
     </ScrollView>
   );
 }

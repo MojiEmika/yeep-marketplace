@@ -1,6 +1,7 @@
 // S06 ประกาศของฉัน
 import React, { useState } from 'react';
-import { Alert, FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { ListingRow } from '../components/ListingCard';
 import { Button, Card, Chip, EmptyState } from '../components/ui';
 import { useApp } from '../context/AppContext';
@@ -29,7 +30,12 @@ export default function MyListingsScreen({ navigation }) {
       Alert.alert('ยังมีคำขอนัดรับค้างอยู่', 'กรุณาตอบรับหรือปฏิเสธคำขอก่อนปิดประกาศ');
       return;
     }
-    setListingStatus(listing.id, 'paused');
+    changeStatus(listing.id, 'paused');
+  };
+
+  const changeStatus = async (id, status) => {
+    const r = await setListingStatus(id, status);
+    if (!r.ok) Alert.alert('เปลี่ยนสถานะไม่สำเร็จ', r.message);
   };
 
   const renderItem = ({ item }) => {
@@ -53,7 +59,7 @@ export default function MyListingsScreen({ navigation }) {
           ) : null}
           {item.status === 'paused' ? (
             <>
-              <Button size="sm" title="เปิดขายอีกครั้ง" onPress={() => setListingStatus(item.id, 'available')} style={styles.action} />
+              <Button size="sm" title="เปิดขายอีกครั้ง" onPress={() => changeStatus(item.id, 'available')} style={styles.action} />
               <Button size="sm" variant="secondary" title="แก้ไข" onPress={() => navigation.navigate('EditListing', { listingId: item.id })} style={styles.action} />
             </>
           ) : null}

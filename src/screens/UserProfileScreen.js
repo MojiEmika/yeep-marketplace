@@ -1,9 +1,10 @@
 // U01 โปรไฟล์สาธารณะ
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import ListingCard from '../components/ListingCard';
 import { Avatar, Card, Chip, EmptyState, Stars } from '../components/ui';
 import { useApp, useRequireAuth } from '../context/AppContext';
+import { useAppWidth } from '../utils/layout';
 import { colors, font, spacing } from '../theme';
 import { formatMonthYear, timeAgo } from '../utils/format';
 
@@ -11,7 +12,7 @@ export default function UserProfileScreen({ navigation, route }) {
   const { userId } = route.params;
   const { me, getUser, listings, reviewsFor, toggleFavorite } = useApp();
   const requireAuth = useRequireAuth(navigation);
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const cardWidth = (width - spacing.lg * 2 - spacing.md) / 2;
   const [tab, setTab] = useState('listings');
 

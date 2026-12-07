@@ -1,7 +1,8 @@
 // S02–S05 ลงขายแบบทีละขั้น และ S07 แก้ไขประกาศ
 import * as ImagePicker from 'expo-image-picker';
 import React, { useLayoutEffect, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ListingImage } from '../components/ListingCard';
 import { Button, Chip, Field, Icon, Notice } from '../components/ui';
@@ -10,6 +11,10 @@ import { colors, font, radius, shadow, spacing } from '../theme';
 import { formatPrice } from '../utils/format';
 
 const MAX_PHOTOS = 5;
+
+// รูปเดิมเป็น URL (string) ส่วนรูปใหม่เป็น { uri, base64, mimeType }
+const uriOf = (img) => (typeof img === 'string' ? img : img.uri);
+const toPicked = (a) => ({ uri: a.uri, base64: a.base64, mimeType: a.mimeType || 'image/jpeg' });
 const STEPS = ['รูปสินค้า', 'รายละเอียด', 'ราคาและจุดนัด', 'ตรวจทาน'];
 
 const emptyForm = {
@@ -23,10 +28,11 @@ const emptyForm = {
   description: '',
   defects: '',
   meetupSpotIds: [],
+  customSpot: '',
 };
 
 export default function SellFormScreen({ navigation, route }) {
-  const { categories, conditions, meetupSpots, getListing, getCategory, getCondition, getSpot, createListing, updateListing } = useApp();
+  const { categories, conditions, meetupSpots, getListing, getCategory, getCondition, spotName, createListing, updateListing } = useApp();
   const editingId = route.params?.listingId;
   const isEdit = !!editingId;
   const original = isEdit ? getListing(editingId) : null;
@@ -64,9 +70,10 @@ export default function SellFormScreen({ navigation, route }) {
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
       selectionLimit: remaining,
-      quality: 0.7,
+      quality: 0.6,
+      base64: true,
     });
-    if (!result.canceled) set('images', [...form.images, ...result.assets.map((a) => a.uri)].slice(0, MAX_PHOTOS));
+    if (!result.canceled) set('images', [...form.images, ...result.assets.map(toPicked)].slice(0, MAX_PHOTOS));
   };
 
   const takePhoto = async () => {
@@ -76,12 +83,15 @@ export default function SellFormScreen({ navigation, route }) {
       Alert.alert('ต้องการสิทธิ์ใช้กล้อง', 'กรุณาอนุญาตการใช้กล้องในการตั้งค่าของเครื่อง');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
-    if (!result.canceled) set('images', [...form.images, result.assets[0].uri]);
+    const result = await ImagePicker.launchCameraAsync({ quality: 0.6, base64: true });
+    if (!result.canceled) set('images', [...form.images, toPicked(result.assets[0])]);
   };
 
-  const removeImage = (uri) => set('images', form.images.filter((u) => u !== uri));
-  const makeCover = (uri) => set('images', [uri, ...form.images.filter((u) => u !== uri)]);
+  const removeImage = (uri) => set('images', form.images.filter((img) => uriOf(img) !== uri));
+  const makeCover = (uri) => {
+    const cover = form.images.find((img) => uriOf(img) === uri);
+    set('images', [cover, ...form.images.filter((img) => uriOf(img) !== uri)]);
+  };
 
   const toggleSpot = (id) =>
     set('meetupSpotIds', form.meetupSpotIds.includes(id) ? form.meetupSpotIds.filter((s) => s !== id) : [...form.meetupSpotIds, id]);
@@ -101,6 +111,7 @@ export default function SellFormScreen({ navigation, route }) {
       if (!form.price || !Number.isInteger(price) || price < 1) e.price = 'กรอกราคาเป็นตัวเลขจำนวนเต็มตั้งแต่ 1 บาท';
       else if (price > 100000) e.price = 'ราคาสูงเกินกำหนด (ไม่เกิน 100,000 บาท)';
       if (form.meetupSpotIds.length === 0) e.meetupSpotIds = 'เลือกจุดนัดรับอย่างน้อย 1 จุด';
+      if (form.meetupSpotIds.includes('other') && !form.customSpot.trim()) e.customSpot = 'ระบุสถานที่นัดรับ';
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -112,7 +123,7 @@ export default function SellFormScreen({ navigation, route }) {
   };
   const back = () => (step === 0 ? navigation.goBack() : setStep((s) => s - 1));
 
-  const submit = () => {
+  const submit = async () => {
     for (let s = 0; s < 3; s += 1) {
       if (!validateStep(s)) {
         setStep(s);
@@ -130,21 +141,20 @@ export default function SellFormScreen({ navigation, route }) {
       description: form.description.trim(),
       defects: form.defects.trim(),
       meetupSpotIds: form.meetupSpotIds,
+      customSpot: form.customSpot,
     };
     setSubmitting(true);
-    setTimeout(() => {
-      setSubmitting(false);
-      if (isEdit) {
-        updateListing(editingId, data);
-        navigation.goBack();
-      } else {
-        const id = createListing(data);
-        navigation.replace('ListingDetail', { listingId: id });
-      }
-    }, 500);
+    const result = isEdit ? await updateListing(editingId, data) : await createListing(data);
+    setSubmitting(false);
+    if (!result.ok) {
+      Alert.alert(isEdit ? 'บันทึกไม่สำเร็จ' : 'ลงขายไม่สำเร็จ', result.message);
+      return;
+    }
+    if (isEdit) navigation.goBack();
+    else navigation.replace('ListingDetail', { listingId: result.id });
   };
 
-  const preview = { ...form, price: Number(form.price) || 0, tint: original?.tint || colors.creamDark };
+  const preview = { ...form, images: form.images.map(uriOf), price: Number(form.price) || 0, tint: original?.tint || colors.creamDark };
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.cream }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
@@ -172,7 +182,7 @@ export default function SellFormScreen({ navigation, route }) {
             <Text style={font.h2}>เพิ่มรูปสินค้า</Text>
             <Text style={[font.small, { marginBottom: spacing.lg }]}>ถ่ายให้เห็นตำหนิชัดๆ ช่วยให้ขายง่ายขึ้น · สูงสุด {MAX_PHOTOS} รูป</Text>
             <View style={styles.photoGrid}>
-              {form.images.map((uri, i) => (
+              {form.images.map(uriOf).map((uri, i) => (
                 <Pressable key={uri} style={styles.photo} onLongPress={() => makeCover(uri)}>
                   <Image source={{ uri }} style={styles.photoImg} />
                   {i === 0 ? <Text style={styles.coverTag}>รูปปก</Text> : null}
@@ -283,19 +293,31 @@ export default function SellFormScreen({ navigation, route }) {
             <Text style={[styles.label, { marginTop: spacing.md }]}>
               จุดนัดรับที่สะดวก<Text style={{ color: colors.danger }}> *</Text>
             </Text>
-            {meetupSpots.map((s) => {
-              const on = form.meetupSpotIds.includes(s.id);
-              return (
-                <Pressable key={s.id} style={[styles.spotRow, on && styles.spotRowOn]} onPress={() => toggleSpot(s.id)}>
-                  <Icon name={on ? 'checkbox' : 'square-outline'} size={22} color={on ? colors.navy : colors.muted} />
-                  <View style={{ marginLeft: spacing.md, flex: 1 }}>
-                    <Text style={font.body}>{s.name}</Text>
-                    <Text style={font.tiny}>{s.zone}</Text>
-                  </View>
-                  <Icon name="location-outline" size={18} color={colors.blue600} />
-                </Pressable>
-              );
-            })}
+            <Text style={[styles.hint, { marginTop: -4, marginBottom: spacing.sm }]}>เลือกได้มากกว่า 1 จุด</Text>
+            <View style={styles.wrap}>
+              {meetupSpots.map((s) => (
+                <Chip
+                  key={s.id}
+                  icon={s.id === 'other' ? 'create-outline' : 'location-outline'}
+                  label={s.id === 'other' ? 'อื่นๆ' : s.name}
+                  selected={form.meetupSpotIds.includes(s.id)}
+                  onPress={() => toggleSpot(s.id)}
+                />
+              ))}
+            </View>
+            {!meetupSpots.length ? <Text style={styles.hint}>กำลังโหลดจุดนัดรับ...</Text> : null}
+            {form.meetupSpotIds.includes('other') ? (
+              <Field
+                label="ระบุจุดนัดรับอื่นๆ"
+                required
+                placeholder="เช่น หน้าเซเว่นหอ 5"
+                value={form.customSpot}
+                onChangeText={(t) => set('customSpot', t)}
+                maxLength={100}
+                error={errors.customSpot}
+                style={{ marginTop: spacing.sm }}
+              />
+            ) : null}
             {errors.meetupSpotIds ? <Text style={styles.error}>{errors.meetupSpotIds}</Text> : null}
           </>
         ) : null}
@@ -314,7 +336,7 @@ export default function SellFormScreen({ navigation, route }) {
                 </Text>
                 {form.defects ? <Text style={[font.small, { color: colors.warning }]}>ตำหนิ: {form.defects}</Text> : null}
                 <Text style={[font.small, { marginTop: spacing.sm }]}>
-                  นัดรับ: {form.meetupSpotIds.map((id) => getSpot(id)?.name).join(', ')}
+                  นัดรับ: {form.meetupSpotIds.map((id) => spotName(id, form.customSpot)).join(', ')}
                 </Text>
               </View>
             </View>

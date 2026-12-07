@@ -2,8 +2,9 @@
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import React from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, Platform, View } from 'react-native';
+import { ScreenEnter, useNative } from '../components/motion';
 import { Icon } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { colors } from '../theme';
@@ -43,10 +44,17 @@ function TabIcon({ name, focused, color }) {
 }
 
 // ปุ่ม "ลงขาย" ตรงกลางเป็นวงกลมกรมท่า ตามดีไซน์
-function SellTabIcon() {
+function SellTabIcon({ focused }) {
+  const spin = useRef(new Animated.Value(focused ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.spring(spin, { toValue: focused ? 1 : 0, useNativeDriver: useNative, speed: 12, bounciness: 10 }).start();
+  }, [focused, spin]);
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '90deg'] });
+  const scale = spin.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.15, 1.05] });
   return (
-    <View
+    <Animated.View
       style={{
+        transform: [{ rotate }, { scale }],
         width: 44,
         height: 44,
         borderRadius: 22,
@@ -57,7 +65,7 @@ function SellTabIcon() {
       }}
     >
       <Icon name="add" size={28} color={colors.white} />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -67,6 +75,7 @@ function Tabs() {
     <Tab.Navigator
       screenOptions={{
         headerShown: false,
+        animation: 'fade', // สลับแท็บแบบค่อยๆ จางเข้า
         tabBarActiveTintColor: colors.navy,
         tabBarInactiveTintColor: colors.muted,
         tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
@@ -86,7 +95,7 @@ function Tabs() {
       <Tab.Screen
         name="Sell"
         component={SellScreen}
-        options={{ title: 'ลงขาย', tabBarIcon: () => <SellTabIcon /> }}
+        options={{ title: 'ลงขาย', tabBarIcon: ({ focused }) => <SellTabIcon focused={focused} /> }}
       />
       <Tab.Screen
         name="Inbox"
@@ -107,6 +116,15 @@ function Tabs() {
 }
 
 export default function RootNavigator() {
+  const { authReady } = useApp();
+  if (!authReady) {
+    // รอโหลด session การล็อกอินเดิมจากเครื่องก่อน
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.cream }}>
+        <ActivityIndicator color={colors.navy} />
+      </View>
+    );
+  }
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator
@@ -117,7 +135,10 @@ export default function RootNavigator() {
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: colors.cream },
+          animation: 'slide_from_right',
         }}
+        // บนเว็บ native-stack ไม่มีแอนิเมชันเปลี่ยนหน้า จึงครอบแต่ละหน้าด้วย ScreenEnter แทน
+        screenLayout={Platform.OS === 'web' ? ({ children }) => <ScreenEnter>{children}</ScreenEnter> : undefined}
       >
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
         <Stack.Screen name="ListingDetail" component={ListingDetailScreen} options={{ headerShown: false }} />

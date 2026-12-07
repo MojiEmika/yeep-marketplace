@@ -1,20 +1,23 @@
 // P01 รายละเอียดสินค้า (รวม P02 ดูรูปแบบเลื่อนซ้าย-ขวา)
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
+import { FadeIn } from '../components/motion';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ListingImage } from '../components/ListingCard';
 import { Avatar, Button, EmptyState, Icon, IconButton, Notice, Rating, StatusBadge } from '../components/ui';
 import { useApp, useRequireAuth } from '../context/AppContext';
+import { useAppWidth } from '../utils/layout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { formatPrice, timeAgo } from '../utils/format';
 
 export default function ListingDetailScreen({ navigation, route }) {
   const { listingId } = route.params;
   const app = useApp();
-  const { me, favorites, getListing, getUser, getSpot, getCategory, getCondition, toggleFavorite } = app;
+  const { me, favorites, getListing, getUser, spotName, getCategory, getCondition, toggleFavorite } = app;
   const requireAuth = useRequireAuth(navigation);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const [page, setPage] = useState(0);
 
   const listing = getListing(listingId);
@@ -35,19 +38,26 @@ export default function ListingDetailScreen({ navigation, route }) {
   }
 
   const liked = favorites.includes(listingId);
-  const seller = getUser(listing.sellerId);
+  const seller = getUser(listing.sellerId) || { id: listing.sellerId, name: 'ผู้ขาย', rating: 0, reviewCount: 0 };
   const isOwner = me?.id === listing.sellerId;
   const myMeetup = app.myActiveMeetupFor(listingId);
   const photos = listing.images.length ? listing.images : [null];
   const category = getCategory(listing.categoryId);
 
   const openChat = () =>
-    requireAuth(() => {
-      const threadId = app.openThreadForListing(listingId);
-      navigation.navigate('Chat', { threadId });
+    requireAuth(async () => {
+      const r = await app.openThreadForListing(listingId);
+      if (r.ok) navigation.navigate('Chat', { threadId: r.threadId });
+      else Alert.alert('เปิดแชตไม่สำเร็จ', r.message);
     });
 
-  const share = () => Share.share({ message: `${listing.title} ${formatPrice(listing.price)} บน yeep` });
+  const share = async () => {
+    try {
+      await Share.share({ message: `${listing.title} ${formatPrice(listing.price)} บน yeep` });
+    } catch {
+      // บางเบราว์เซอร์ไม่รองรับการแชร์ — ไม่ต้องทำอะไร
+    }
+  };
 
   const renderActions = () => {
     if (isOwner) {
@@ -111,7 +121,7 @@ export default function ListingDetailScreen({ navigation, route }) {
           </View>
         </View>
 
-        <View style={styles.sheet}>
+        <FadeIn delay={120} distance={24} style={styles.sheet}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <View style={{ flex: 1, paddingRight: spacing.md }}>
               <Text style={font.h2}>{listing.title}</Text>
@@ -154,16 +164,12 @@ export default function ListingDetailScreen({ navigation, route }) {
 
           <Text style={[font.h3, { marginTop: spacing.xl, marginBottom: spacing.sm }]}>จุดนัดรับที่ผู้ขายสะดวก</Text>
           {listing.meetupSpotIds.map((id) => {
-            const spot = getSpot(id);
             return (
               <View key={id} style={styles.spot}>
                 <View style={styles.spotIcon}>
                   <Icon name="location-outline" size={18} color={colors.blue600} />
                 </View>
-                <View>
-                  <Text style={font.body}>{spot?.name}</Text>
-                  <Text style={font.tiny}>{spot?.zone}</Text>
-                </View>
+                <Text style={[font.body, { flex: 1 }]}>{spotName(id, listing.customSpot)}</Text>
               </View>
             );
           })}
@@ -188,7 +194,7 @@ export default function ListingDetailScreen({ navigation, route }) {
               </Pressable>
             ) : null}
           </View>
-        </View>
+        </FadeIn>
       </ScrollView>
 
       {/* ปุ่มลอยบนรูป */}

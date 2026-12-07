@@ -8,7 +8,7 @@ import { colors, font, spacing } from '../theme';
 import { formatDate } from '../utils/format';
 
 export default function MyMeetupsScreen({ navigation, route }) {
-  const { me, myMeetups, getListing, getUser, getSpot } = useApp();
+  const { me, myMeetups, getListing, getUser, spotName } = useApp();
   const [tab, setTab] = useState(route.params?.tab || 'buying');
 
   const items = myMeetups.filter((m) => (tab === 'buying' ? m.buyerId === me?.id : m.sellerId === me?.id));
@@ -25,7 +25,7 @@ export default function MyMeetupsScreen({ navigation, route }) {
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ padding: spacing.lg, flexGrow: 1 }}
         renderItem={({ item }) => {
-          const listing = getListing(item.listingId);
+          const listing = getListing(item.listingId) || { id: item.listingId, title: 'สินค้า', price: 0, images: [], status: 'sold' };
           const other = getUser(tab === 'buying' ? item.sellerId : item.buyerId);
           return (
             <Card style={{ marginBottom: spacing.md }} onPress={() => navigation.navigate('MeetupDetail', { meetupId: item.id })}>
@@ -37,7 +37,7 @@ export default function MyMeetupsScreen({ navigation, route }) {
                 </Text>
                 <Icon name="location-outline" size={14} color={colors.blue600} style={{ marginLeft: spacing.md }} />
                 <Text style={[font.small, { color: colors.text, marginLeft: 4, flex: 1 }]} numberOfLines={1}>
-                  {getSpot(item.spotId)?.name}
+                  {spotName(item.spotId, item.customSpot)}
                 </Text>
               </View>
               <Text style={font.tiny}>

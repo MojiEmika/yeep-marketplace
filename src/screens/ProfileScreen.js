@@ -1,10 +1,12 @@
 // U02 โปรไฟล์ของฉัน
 import React, { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ListingImage } from '../components/ListingCard';
 import { Avatar, Button, EmptyState, Icon, IconButton, Stars } from '../components/ui';
 import { useApp } from '../context/AppContext';
+import { useAppWidth } from '../utils/layout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { formatPrice, timeAgo } from '../utils/format';
 
@@ -16,7 +18,7 @@ const TABS = [
 
 export default function ProfileScreen({ navigation }) {
   const { isLoggedIn, me, listings, myMeetups, favorites, getListing, getUser, reviewsFor, unreadNotifications, logout } = useApp();
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const [tab, setTab] = useState('selling');
   const tile = (width - spacing.lg * 2 - spacing.sm * 2) / 3;
 
@@ -26,7 +28,7 @@ export default function ProfileScreen({ navigation }) {
         <EmptyState
           icon="hand-left-outline"
           title="ยินดีต้อนรับสู่ yeep"
-          subtitle="เข้าสู่ระบบด้วยอีเมลนักศึกษาเพื่อซื้อ ขาย และนัดรับ"
+          subtitle="เข้าสู่ระบบด้วยอีเมลเพื่อซื้อ ขาย และนัดรับ"
           actionLabel="เข้าสู่ระบบ"
           onAction={() => navigation.navigate('Login')}
         />
@@ -84,7 +86,7 @@ export default function ProfileScreen({ navigation }) {
           <Text style={[font.h1, { marginTop: spacing.sm }]}>{me.name}</Text>
           <View style={styles.verified}>
             <Icon name="shield-checkmark" size={14} color={colors.blue600} />
-            <Text style={styles.verifiedText}>ยืนยันอีเมลนักศึกษาแล้ว</Text>
+            <Text style={styles.verifiedText}>ยืนยันอีเมลแล้ว</Text>
           </View>
           <Text style={[font.tiny, { marginTop: spacing.xs }]}>{me.faculty}</Text>
           {me.bio ? <Text style={[font.small, { textAlign: 'center', marginTop: spacing.sm, color: colors.text }]}>{me.bio}</Text> : null}

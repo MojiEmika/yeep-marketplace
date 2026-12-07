@@ -1,10 +1,11 @@
 // รายละเอียดนัดรับ: ตอบรับ / ยกเลิก / ยืนยันส่งมอบ / รีวิว
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { ListingRow } from '../components/ListingCard';
 import { Avatar, Button, Card, Chip, EmptyState, Icon, Notice, StatusBadge } from '../components/ui';
 import { useApp } from '../context/AppContext';
-import { cancelReasons } from '../data/mock';
+import { cancelReasons } from '../data/constants';
 import { colors, font, spacing } from '../theme';
 import { formatDate, timeAgo } from '../utils/format';
 
@@ -18,20 +19,23 @@ const STEPS = [
 export default function MeetupDetailScreen({ navigation, route }) {
   const { meetupId } = route.params;
   const app = useApp();
-  const { me, getMeetup, getListing, getUser, getSpot } = app;
+  const { me, getMeetup, getListing, getUser, spotName } = app;
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const meetup = getMeetup(meetupId);
+  if (!meetup && me && !app.privateLoaded) {
+    return <ActivityIndicator color={colors.navy} style={{ marginTop: spacing.xxl }} />;
+  }
   if (!meetup || !me || (meetup.buyerId !== me.id && meetup.sellerId !== me.id)) {
     return <EmptyState icon="help-circle-outline" title="ไม่พบนัดรับนี้" actionLabel="กลับ" onAction={() => navigation.goBack()} />;
   }
 
-  const listing = getListing(meetup.listingId);
+  const listing = getListing(meetup.listingId) || { id: meetup.listingId, title: 'สินค้า', price: 0, images: [], status: 'sold' };
   const isBuyer = meetup.buyerId === me.id;
   const otherId = isBuyer ? meetup.sellerId : meetup.buyerId;
-  const other = getUser(otherId);
-  const spot = getSpot(meetup.spotId);
+  const other = getUser(otherId) || { id: otherId, name: 'ผู้ใช้' };
   const iConfirmed = meetup.confirmedBy.includes(me.id);
   const otherConfirmed = meetup.confirmedBy.includes(otherId);
   const closed = meetup.status === 'cancelled' || meetup.status === 'declined';
@@ -39,15 +43,21 @@ export default function MeetupDetailScreen({ navigation, route }) {
   const stepIndex =
     meetup.status === 'completed' ? 3 : meetup.status === 'accepted' ? (meetup.confirmedBy.length ? 2 : 1) : 0;
 
-  const accept = () => {
-    const r = app.acceptMeetup(meetupId);
-    if (!r.ok) Alert.alert('ตอบรับไม่ได้', r.message);
+  // ทำงานกับฐานข้อมูล แล้วแจ้ง error ถ้ามี
+  const run = async (action, failTitle) => {
+    setBusy(true);
+    const r = await action();
+    setBusy(false);
+    if (!r.ok) Alert.alert(failTitle, r.message);
+    return r;
   };
+
+  const accept = () => run(() => app.acceptMeetup(meetupId), 'ตอบรับไม่ได้');
 
   const decline = () =>
     Alert.alert('ปฏิเสธคำขอนัดรับ?', 'ผู้ซื้อจะได้รับแจ้งว่าคำขอถูกปฏิเสธ', [
       { text: 'ยกเลิก', style: 'cancel' },
-      { text: 'ปฏิเสธ', style: 'destructive', onPress: () => app.declineMeetup(meetupId) },
+      { text: 'ปฏิเสธ', style: 'destructive', onPress: () => run(() => app.declineMeetup(meetupId), 'ปฏิเสธไม่สำเร็จ') },
     ]);
 
   const confirmHandover = () =>
@@ -56,20 +66,19 @@ export default function MeetupDetailScreen({ navigation, route }) {
       'กดยืนยันหลังเจอกันและตรวจของเรียบร้อยแล้วเท่านั้น',
       [
         { text: 'ยังไม่ใช่', style: 'cancel' },
-        { text: 'ยืนยัน', onPress: () => app.confirmMeetup(meetupId) },
+        { text: 'ยืนยัน', onPress: () => run(() => app.confirmMeetup(meetupId), 'ยืนยันไม่สำเร็จ') },
       ],
     );
 
-  const submitCancel = () => {
-    app.cancelMeetup(meetupId, reason);
-    setCancelling(false);
+  const submitCancel = async () => {
+    const r = await run(() => app.cancelMeetup(meetupId, reason), 'ยกเลิกไม่สำเร็จ');
+    if (r.ok) setCancelling(false);
   };
 
   const openChat = () => {
     const thread = app.myThreads.find((t) => t.listingId === meetup.listingId && t.buyerId === meetup.buyerId);
     if (thread) navigation.navigate('Chat', { threadId: thread.id });
-    else if (isBuyer) navigation.navigate('Chat', { threadId: app.openThreadForListing(meetup.listingId) });
-    else Alert.alert('ยังไม่มีห้องแชต', 'ห้องแชตของนัดนี้ยังไม่ถูกสร้าง');
+    else Alert.alert('ยังไม่มีห้องแชต', 'ลองดึงหน้าจอเพื่อรีเฟรชอีกครั้ง');
   };
 
   return (
@@ -97,10 +106,7 @@ export default function MeetupDetailScreen({ navigation, route }) {
           <View style={styles.infoIcon}>
             <Icon name="location-outline" size={18} color={colors.blue600} />
           </View>
-          <View>
-            <Text style={font.body}>{spot?.name}</Text>
-            <Text style={font.tiny}>{spot?.zone}</Text>
-          </View>
+          <Text style={[font.body, { flex: 1 }]}>{spotName(meetup.spotId, meetup.customSpot)}</Text>
         </View>
         {meetup.note ? (
           <View style={styles.infoRow}>
@@ -152,7 +158,7 @@ export default function MeetupDetailScreen({ navigation, route }) {
       <View style={{ marginTop: spacing.lg }}>
         {meetup.status === 'requested' && !isBuyer ? (
           <>
-            <Button title="ตอบรับนัด" onPress={accept} />
+            <Button title="ตอบรับนัด" onPress={accept} loading={busy} />
             <Button title="ปฏิเสธ" variant="danger" onPress={decline} style={{ marginTop: spacing.sm }} />
           </>
         ) : null}
@@ -195,26 +201,11 @@ export default function MeetupDetailScreen({ navigation, route }) {
             </View>
             <View style={{ flexDirection: 'row', marginTop: spacing.sm }}>
               <Button title="ไม่ยกเลิก" variant="secondary" onPress={() => setCancelling(false)} style={{ flex: 1, marginRight: spacing.sm }} />
-              <Button title="ยืนยันยกเลิก" disabled={!reason} onPress={submitCancel} style={{ flex: 1 }} />
+              <Button title="ยืนยันยกเลิก" disabled={!reason} loading={busy} onPress={submitCancel} style={{ flex: 1 }} />
             </View>
           </Card>
         ) : null}
       </View>
-
-      {/* โหมดเดโม: จำลองการกระทำของอีกฝ่าย เพื่อทดสอบ flow ได้ครบด้วยเครื่องเดียว */}
-      {meetup.status === 'requested' && isBuyer ? (
-        <DemoBox>
-          <Button size="sm" variant="secondary" title="ให้ผู้ขายตอบรับ" onPress={() => {
-            const r = app.acceptMeetup(meetupId);
-            if (!r.ok) Alert.alert('ตอบรับไม่ได้', r.message);
-          }} />
-        </DemoBox>
-      ) : null}
-      {meetup.status === 'accepted' && !otherConfirmed ? (
-        <DemoBox>
-          <Button size="sm" variant="secondary" title={`ให้${other.name}กดยืนยันส่งมอบ`} onPress={() => app.confirmMeetup(meetupId, otherId)} />
-        </DemoBox>
-      ) : null}
 
       {!closed ? (
         <Text
@@ -225,15 +216,6 @@ export default function MeetupDetailScreen({ navigation, route }) {
         </Text>
       ) : null}
     </ScrollView>
-  );
-}
-
-function DemoBox({ children }) {
-  return (
-    <View style={styles.demo}>
-      <Text style={[font.tiny, { marginBottom: spacing.sm }]}>โหมดเดโม (จำลองการกระทำของอีกฝ่าย)</Text>
-      {children}
-    </View>
   );
 }
 
@@ -267,12 +249,4 @@ const styles = StyleSheet.create({
     marginRight: spacing.sm,
   },
   stepDotDone: { backgroundColor: colors.success },
-  demo: {
-    marginTop: spacing.xl,
-    padding: spacing.md,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.muted,
-  },
 });

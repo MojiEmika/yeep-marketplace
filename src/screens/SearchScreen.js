@@ -8,13 +8,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ListingCard from '../components/ListingCard';
 import { Button, Chip, EmptyState, Field, Icon } from '../components/ui';
 import { useApp, useRequireAuth } from '../context/AppContext';
+import { useAppWidth } from '../utils/layout';
 import { colors, font, radius, shadow, spacing } from '../theme';
 
 const SORTS = [
@@ -23,12 +23,12 @@ const SORTS = [
   { id: 'price_desc', name: 'ราคาสูง → ต่ำ' },
 ];
 
-const EMPTY_FILTERS = { conditions: [], zone: null, minPrice: '', maxPrice: '', includeSold: false };
+const EMPTY_FILTERS = { conditions: [], spotId: null, minPrice: '', maxPrice: '', includeSold: false };
 
 export default function SearchScreen({ navigation, route }) {
   const { listings, categories, conditions, meetupSpots, getSpot, toggleFavorite } = useApp();
   const requireAuth = useRequireAuth(navigation);
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const cardWidth = (width - spacing.lg * 2 - spacing.md) / 2;
   const inputRef = useRef(null);
 
@@ -49,7 +49,6 @@ export default function SearchScreen({ navigation, route }) {
     if (p.focus) setTimeout(() => inputRef.current?.focus(), 300);
   }, [route.params]);
 
-  const zones = useMemo(() => [...new Set(meetupSpots.map((s) => s.zone))], [meetupSpots]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -61,7 +60,7 @@ export default function SearchScreen({ navigation, route }) {
       if (categoryId && l.categoryId !== categoryId) return false;
       if (q && !`${l.title} ${l.description} ${l.brand || ''}`.toLowerCase().includes(q)) return false;
       if (filters.conditions.length && !filters.conditions.includes(l.condition)) return false;
-      if (filters.zone && !l.meetupSpotIds.some((id) => getSpot(id)?.zone === filters.zone)) return false;
+      if (filters.spotId && !l.meetupSpotIds.includes(filters.spotId)) return false;
       if (l.price < min || l.price > max) return false;
       return true;
     });
@@ -73,7 +72,7 @@ export default function SearchScreen({ navigation, route }) {
   }, [listings, query, categoryId, filters, sort, getSpot]);
 
   const activeFilterCount =
-    filters.conditions.length + (filters.zone ? 1 : 0) + (filters.minPrice || filters.maxPrice ? 1 : 0) + (filters.includeSold ? 1 : 0);
+    filters.conditions.length + (filters.spotId ? 1 : 0) + (filters.minPrice || filters.maxPrice ? 1 : 0) + (filters.includeSold ? 1 : 0);
 
   const priceError =
     draft.minPrice && draft.maxPrice && Number(draft.minPrice) > Number(draft.maxPrice)
@@ -200,16 +199,19 @@ export default function SearchScreen({ navigation, route }) {
                 ))}
               </View>
 
-              <Text style={styles.groupLabel}>โซนนัดรับ</Text>
+              <Text style={styles.groupLabel}>จุดนัดรับ</Text>
               <View style={styles.wrap}>
-                {zones.map((z) => (
-                  <Chip
-                    key={z}
-                    label={z}
-                    selected={draft.zone === z}
-                    onPress={() => setDraft((d) => ({ ...d, zone: d.zone === z ? null : z }))}
-                  />
-                ))}
+                {meetupSpots
+                  .filter((s) => s.id !== 'other')
+                  .map((s) => (
+                    <Chip
+                      key={s.id}
+                      icon="location-outline"
+                      label={s.name}
+                      selected={draft.spotId === s.id}
+                      onPress={() => setDraft((d) => ({ ...d, spotId: d.spotId === s.id ? null : s.id }))}
+                    />
+                  ))}
               </View>
 
               <Text style={styles.groupLabel}>ช่วงราคา (บาท)</Text>

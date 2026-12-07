@@ -2,7 +2,7 @@
 import { useHeaderHeight } from '@react-navigation/elements';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ListingRow } from '../components/ListingCard';
 import { Button, Chip, EmptyState, Icon, IconButton } from '../components/ui';
@@ -24,7 +25,7 @@ const QUICK_REPLIES = ['ยังมีของอยู่ไหม', 'ขอ�
 
 export default function ChatScreen({ navigation, route }) {
   const { threadId } = route.params;
-  const { me, getThread, getUser, getListing, sendMessage, markThreadRead, myActiveMeetupFor } = useApp();
+  const { me, getThread, getUser, getListing, sendMessage, markThreadRead, myActiveMeetupFor, privateLoaded } = useApp();
   const headerHeight = useHeaderHeight();
   const listRef = useRef(null);
   const [text, setText] = useState('');
@@ -60,19 +61,26 @@ export default function ChatScreen({ navigation, route }) {
     });
   }, [navigation, other]);
 
+  if (!thread && !privateLoaded) {
+    return <ActivityIndicator color={colors.navy} style={{ marginTop: spacing.xxl }} />;
+  }
   if (!thread) {
     return <EmptyState icon="help-circle-outline" title="ไม่พบห้องแชตนี้" actionLabel="กลับ" onAction={() => navigation.goBack()} />;
   }
 
-  const listing = getListing(thread.listingId);
+  const listing = getListing(thread.listingId) || { id: thread.listingId, title: 'สินค้าถูกปิดไปแล้ว', price: 0, images: [], status: 'paused' };
   const isBuyer = thread.buyerId === me.id;
   const myMeetup = isBuyer ? myActiveMeetupFor(listing.id) : null;
 
-  const send = (value) => {
+  const send = async (value) => {
     const v = (value ?? text).trim();
     if (!v) return;
-    sendMessage(threadId, v);
-    setText('');
+    if (value === undefined) setText('');
+    const r = await sendMessage(threadId, v);
+    if (!r.ok) {
+      if (value === undefined) setText(v);
+      Alert.alert('ส่งข้อความไม่สำเร็จ', r.message);
+    }
   };
 
   const renderMessage = ({ item }) => {

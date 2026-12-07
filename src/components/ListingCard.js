@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PressableScale, usePop } from './motion';
 import { useApp } from '../context/AppContext';
 import { colors, font, radius, shadow, spacing } from '../theme';
 import { formatPrice } from '../utils/format';
@@ -20,15 +21,21 @@ export function ListingImage({ listing, uri, style, iconSize = 44 }) {
 }
 
 export function FavoriteButton({ liked, onPress, size = 32 }) {
+  const [scale, pop] = usePop();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        pop();
+        onPress?.();
+      }}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={liked ? 'เอาออกจากรายการที่ถูกใจ' : 'ถูกใจ'}
       style={[styles.heart, { width: size, height: size, borderRadius: size / 2 }]}
     >
-      <Icon name={liked ? 'heart' : 'heart-outline'} size={size * 0.55} color={liked ? colors.danger : colors.navy} />
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Icon name={liked ? 'heart' : 'heart-outline'} size={size * 0.55} color={liked ? colors.danger : colors.navy} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -40,7 +47,7 @@ export default function ListingCard({ listing, width, onPress, onToggleFavorite,
   const dimmed = listing.status === 'sold';
 
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.card, { width }, pressed && { opacity: 0.85 }]}>
+    <PressableScale onPress={onPress} scaleTo={0.97} style={({ hovered }) => [styles.card, { width }, hovered && styles.cardHover]}>
       <View>
         <ListingImage listing={listing} style={[{ width, height: width * 1.05 }, dimmed && { opacity: 0.5 }]} />
         {listing.status !== 'available' ? <StatusBadge status={listing.status} style={styles.statusBadge} /> : null}
@@ -64,7 +71,7 @@ export default function ListingCard({ listing, width, onPress, onToggleFavorite,
           </View>
         ) : null}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -92,6 +99,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     ...shadow,
   },
+  cardHover: { shadowOpacity: 0.14, shadowRadius: 16 },
   statusBadge: { position: 'absolute', left: spacing.sm, top: spacing.sm },
   heartPos: { position: 'absolute', right: spacing.sm, top: spacing.sm },
   heart: {

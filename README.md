@@ -1,19 +1,22 @@
 # YeEP — Second-hand Marketplace for SUT Students
 
-YeEP is a mobile app for buying and selling second-hand items within **Suranaree University of Technology (SUT / มทส.)**. Students can list things they no longer need — clothes, textbooks and exam notes, electronics, dorm essentials — and arrange a safe, in-person meetup at a spot on campus.
+YeEP is a web & mobile app for buying and selling second-hand items within **Suranaree University of Technology (SUT / มทส.)**. Students can list things they no longer need — clothes, textbooks and exam notes, electronics, dorm essentials — and arrange a safe, in-person meetup at a spot on campus.
 
-> **Status:** Front-end prototype. All data currently comes from local mock data (`src/data/mock.js`); a real backend (planned: Supabase) is not connected yet.
+> **Status:** Working beta — connected to a real Supabase backend (auth, database, storage, realtime) and deployed as a web app with Expo Hosting.
+>
+> **Live demo:** https://yeep-sut.expo.app
 
 ## Features
 
-- **Student-only sign-in** — login restricted to the university email domain (OTP is mocked during development)
+- **Accounts** — sign up / sign in with email and password (Supabase Auth); session is remembered on the device
 - **Browse & search** — categories, curated collections (e.g. "Under ฿300", "Moving dorms", "Exam notes"), and filters by price and category
-- **Sell** — create listings with photos (via `expo-image-picker`), price, condition, and category
+- **Sell** — a 4-step listing flow with photo upload to Supabase Storage, price, condition, category and preferred meetup spots
 - **Wishlist** — save items you're interested in
-- **Chat** — message sellers directly from a listing
-- **Campus meetups** — request a meetup at predefined on-campus spots and time slots, then track upcoming meetups
+- **Realtime chat** — message sellers from a listing; new messages appear instantly (Supabase Realtime)
+- **Campus meetups** — request a meetup at a campus spot (or a custom place) and time; the seller accepts, the item becomes *reserved*, and both sides confirm the hand-over to mark it *sold*. Each step runs as a database transaction so an item can never be reserved twice
 - **Trust & safety** — user profiles with ratings and reviews, reporting, and a safety-tips screen
-- **Notifications, profile editing, and settings**
+- **Notifications, profile photo & editing, and settings**
+- **Motion & feedback** — animated buttons, cards, screen transitions and loading skeletons (respects the device's *Reduce Motion* setting)
 
 ## Tech Stack
 
@@ -24,8 +27,9 @@ YeEP is a mobile app for buying and selling second-hand items within **Suranaree
 | Navigation | React Navigation 7 (bottom tabs + native stack) |
 | State | React Context (`src/context/AppContext.js`) |
 | UI | Custom design tokens (`src/theme.js`), `@expo/vector-icons` |
-| Device APIs | `expo-image-picker`, `expo-font` |
-| Backend (planned) | Supabase |
+| Device APIs | `expo-image-picker`, `expo-font`, `expo-sqlite` (session storage) |
+| Backend | [Supabase](https://supabase.com) — Postgres with Row Level Security, RPC functions, Auth, Storage, Realtime |
+| Web & hosting | React Native Web, Expo Hosting |
 
 ## My Role
 
@@ -36,8 +40,9 @@ This is a two-person project:
 
 What I did:
 
-- Chose the tech stack (React Native + Expo, with Supabase planned as the backend)
-- Developed all 21 screens — browse & search, listing detail, sell form, wishlist, chat, campus meetups, profile, reviews, reporting and settings — running on mock data so every flow can be demoed before the backend is ready
+- Chose the tech stack (React Native + Expo, with Supabase as the backend)
+- Developed all the screens — browse & search, listing detail, sell flow, wishlist, chat, campus meetups, profile, reviews, reporting and settings
+- Designed the database schema, Row Level Security policies and meetup functions in Supabase, and connected the app to them
 - Set up navigation with React Navigation (bottom tabs + native stack)
 - Managed app state and actions with React Context (`AppContext`)
 - Translated the design system into code: design tokens in `theme.js` (navy `#071943`, cream `#FFF8ED`, accent blue, pink) and reusable UI components
@@ -50,6 +55,15 @@ What I did:
 - [Node.js](https://nodejs.org) (LTS)
 - The **Expo Go** app on your phone ([Android](https://play.google.com/store/apps/details?id=host.exp.exponent) / [iOS](https://apps.apple.com/app/expo-go/id982107779)), or an Android emulator / iOS simulator
 
+### Set up Supabase
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run `supabase/schema.sql`, then `supabase/patch-01.sql`.
+3. In **Authentication → Sign In / Providers**, turn off **Confirm email** for development (or set up custom SMTP).
+4. Put your **Project URL** and **publishable key** in `src/lib/supabase.js` (or in a `.env` file as `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
+
+> Only the *publishable* key belongs in the app — access is enforced by Row Level Security. Never put the `service_role` / secret key in client code.
+
 ### Run locally
 
 ```bash
@@ -59,11 +73,14 @@ npm install
 npx expo start
 ```
 
-Then scan the QR code with Expo Go (Android) or the Camera app (iOS), or press `a` / `i` / `w` in the terminal to open Android, iOS, or web.
+Press `w` to open the web version, or scan the QR code with Expo Go (Android) or the Camera app (iOS).
 
-### Demo login
+### Deploy the web app
 
-Sign in with any email ending in `@g.sut.ac.th`. The mock verification code is `123456`.
+```bash
+npx expo export --platform web
+npx eas-cli@latest deploy --prod
+```
 
 ## Project Structure
 
@@ -73,14 +90,20 @@ Sign in with any email ending in `@g.sut.ac.th`. The mock verification code is `
 ├── app.json                # Expo config
 ├── assets/                 # App icons, splash, brand logos
 └── src/
-    ├── components/         # Reusable UI (ListingCard, shared UI pieces)
-    ├── context/            # AppContext — app state & actions
-    ├── data/               # Mock data (users, listings, meetup spots…)
+    ├── components/         # Reusable UI, dialogs, motion helpers
+    ├── context/            # AppContext — data loading, realtime, actions
+    ├── data/               # Constants (categories, conditions, time slots…)
+    ├── lib/                # Supabase client
     ├── navigation/         # Bottom tabs + stack navigator
     ├── screens/            # All app screens
-    ├── utils/              # Formatting helpers
+    ├── utils/              # Formatting, layout and upload helpers
     └── theme.js            # Design tokens (colors, spacing, typography)
+supabase/
+    ├── schema.sql          # Tables, RLS policies, meetup functions, storage
+    └── patch-01.sql        # Grants, profile photos, custom meetup spots
 ```
+
+> Screenshots below are from the earlier prototype.
 
 ## Screenshots
 

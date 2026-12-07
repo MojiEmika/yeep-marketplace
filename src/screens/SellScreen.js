@@ -2,6 +2,7 @@
 import React from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FadeIn, Float } from '../components/motion';
 import { Button, Icon } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { colors, font, radius, shadow, spacing } from '../theme';
@@ -23,20 +24,24 @@ export default function SellScreen({ navigation }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.cream }} edges={['top']}>
       <ScrollView contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.xxl }}>
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
+          <FadeIn direction="left" distance={24} style={{ flex: 1 }}>
             <Text style={font.display}>ลงขายของ{'\n'}ง่ายกว่าที่คิด</Text>
             <Text style={[font.small, { marginTop: spacing.sm }]}>มีแค่ 1–2 ชิ้น ก็เริ่มได้เลย</Text>
-          </View>
-          <View style={styles.polaroid}>
-            <View style={styles.polaroidInner}>
-              <Icon name="bag-handle-outline" size={34} color={colors.navy} />
-            </View>
-          </View>
+          </FadeIn>
+          <FadeIn delay={150}>
+            <Float distance={6} rotate={4}>
+              <View style={styles.polaroid}>
+                <View style={styles.polaroidInner}>
+                  <Icon name="bag-handle-outline" size={34} color={colors.navy} />
+                </View>
+              </View>
+            </Float>
+          </FadeIn>
         </View>
 
         <View style={styles.steps}>
           {STEPS.map((s, i) => (
-            <View key={s.title} style={styles.step}>
+            <FadeIn key={s.title} delay={200 + i * 90} direction="left" style={styles.step}>
               <View style={styles.stepIcon}>
                 <Icon name={s.icon} size={22} color={colors.blue600} />
               </View>
@@ -45,11 +50,13 @@ export default function SellScreen({ navigation }) {
                 <Text style={[font.body, { fontWeight: '700' }]}>{s.title}</Text>
                 <Text style={font.tiny}>{s.text}</Text>
               </View>
-            </View>
+            </FadeIn>
           ))}
         </View>
 
-        <Button title="เริ่มลงขาย" iconRight="arrow-forward" onPress={start} style={{ marginTop: spacing.xl }} />
+        <FadeIn delay={600}>
+          <Button title="เริ่มลงขาย" iconRight="arrow-forward" onPress={start} style={{ marginTop: spacing.xl }} />
+        </FadeIn>
         {isLoggedIn ? (
           <Button
             title={`ประกาศของฉัน (${myCount} ขายอยู่)`}
@@ -58,7 +65,7 @@ export default function SellScreen({ navigation }) {
             style={{ marginTop: spacing.sm }}
           />
         ) : (
-          <Text style={[font.small, { textAlign: 'center', marginTop: spacing.md }]}>ต้องเข้าสู่ระบบด้วยอีเมลนักศึกษาก่อนลงขาย</Text>
+          <Text style={[font.small, { textAlign: 'center', marginTop: spacing.md }]}>ต้องเข้าสู่ระบบก่อนลงขาย</Text>
         )}
 
         <View style={styles.footer}>

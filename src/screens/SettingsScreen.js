@@ -1,6 +1,7 @@
 // U05–U07 ตั้งค่า (รอบนี้เก็บค่าไว้ในหน้าจอเท่านั้น)
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { MenuRow } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { colors, font, radius, spacing } from '../theme';
@@ -21,7 +22,7 @@ export default function SettingsScreen({ navigation }) {
       <Text style={styles.group}>บัญชี</Text>
       <View style={styles.box}>
         <Row label="อีเมล" value={me?.email} />
-        <Row label="สถานะ" value="ยืนยันอีเมลนักศึกษาแล้ว" />
+        <Row label="สถานะ" value="ยืนยันอีเมลแล้ว" />
       </View>
 
       <Text style={styles.group}>การแจ้งเตือน</Text>

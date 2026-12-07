@@ -1,11 +1,12 @@
 // ขอนัดรับสินค้า: เลือกจุดนัด วัน และเวลา
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert } from '../components/DialogHost';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ListingRow } from '../components/ListingCard';
 import { Button, Card, Chip, EmptyState, Field, Notice } from '../components/ui';
 import { useApp } from '../context/AppContext';
-import { timeSlots } from '../data/mock';
+import { timeSlots } from '../data/constants';
 import { colors, font, spacing } from '../theme';
 import { dateKey, formatDate } from '../utils/format';
 
@@ -13,13 +14,15 @@ const DAYS = [0, 1, 2, 3, 4, 5, 6].map((n) => dateKey(n));
 
 export default function MeetupRequestScreen({ navigation, route }) {
   const { listingId } = route.params;
-  const { getListing, getSpot, getUser, requestMeetup } = useApp();
+  const { getListing, spotName, getUser, requestMeetup } = useApp();
   const listing = getListing(listingId);
 
   const [spotId, setSpotId] = useState(listing?.meetupSpotIds.length === 1 ? listing.meetupSpotIds[0] : null);
   const [date, setDate] = useState(null);
   const [time, setTime] = useState(null);
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [customSpot, setCustomSpot] = useState(listing?.customSpot || '');
 
   if (!listing || listing.status !== 'available') {
     return (
@@ -33,7 +36,7 @@ export default function MeetupRequestScreen({ navigation, route }) {
     );
   }
 
-  const seller = getUser(listing.sellerId);
+  const seller = getUser(listing.sellerId) || { name: 'ผู้ขาย' };
   // ถ้าเลือกวันนี้ ให้เลือกได้เฉพาะเวลาที่ยังไม่ผ่านไป
   const nowHM = new Date().getHours() * 60 + new Date().getMinutes();
   const isPast = (t) => {
@@ -41,10 +44,12 @@ export default function MeetupRequestScreen({ navigation, route }) {
     const [h, m] = t.split(':').map(Number);
     return h * 60 + m <= nowHM + 30;
   };
-  const ready = spotId && date && time && !isPast(time);
+  const ready = spotId && date && time && !isPast(time) && (spotId !== 'other' || customSpot.trim().length > 0);
 
-  const submit = () => {
-    const result = requestMeetup({ listingId, spotId, date, time, note: note.trim() });
+  const submit = async () => {
+    setSending(true);
+    const result = await requestMeetup({ listingId, spotId, date, time, note: note.trim(), customSpot: customSpot.trim() });
+    setSending(false);
     if (!result.ok) {
       Alert.alert('ส่งคำขอไม่สำเร็จ', result.message);
       return;
@@ -63,9 +68,20 @@ export default function MeetupRequestScreen({ navigation, route }) {
         <Text style={styles.label}>1. เลือกจุดนัดรับ</Text>
         <View style={styles.wrap}>
           {listing.meetupSpotIds.map((id) => (
-            <Chip key={id} icon="location-outline" label={getSpot(id)?.name} selected={spotId === id} onPress={() => setSpotId(id)} />
+            <Chip key={id} icon="location-outline" label={id === 'other' ? 'อื่นๆ' : spotName(id)} selected={spotId === id} onPress={() => setSpotId(id)} />
           ))}
         </View>
+        {spotId === 'other' ? (
+          <Field
+            label="ระบุจุดนัดรับ"
+            required
+            placeholder="เช่น หน้าเซเว่นหอ 5"
+            value={customSpot}
+            onChangeText={setCustomSpot}
+            maxLength={100}
+            hint={listing.customSpot ? `ผู้ขายแนะนำ: ${listing.customSpot}` : undefined}
+          />
+        ) : null}
 
         <Text style={styles.label}>2. เลือกวัน</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -116,7 +132,7 @@ export default function MeetupRequestScreen({ navigation, route }) {
           style={{ marginBottom: spacing.lg }}
         />
 
-        <Button title="ส่งคำขอนัดรับ" disabled={!ready} onPress={submit} />
+        <Button title="ส่งคำขอนัดรับ" disabled={!ready} loading={sending} onPress={submit} />
       </ScrollView>
     </SafeAreaView>
   );

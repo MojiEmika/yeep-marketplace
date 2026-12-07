@@ -1,14 +1,15 @@
 // W01 รายการที่ถูกใจ
 import React from 'react';
-import { FlatList, useWindowDimensions } from 'react-native';
+import { FlatList } from 'react-native';
 import ListingCard from '../components/ListingCard';
 import { EmptyState } from '../components/ui';
 import { useApp } from '../context/AppContext';
 import { spacing } from '../theme';
+import { useAppWidth } from '../utils/layout';
 
 export default function WishlistScreen({ navigation }) {
   const { favorites, getListing, toggleFavorite } = useApp();
-  const { width } = useWindowDimensions();
+  const width = useAppWidth();
   const cardWidth = (width - spacing.lg * 2 - spacing.md) / 2;
   const items = favorites.map(getListing).filter(Boolean);
 
